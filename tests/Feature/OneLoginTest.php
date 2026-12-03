@@ -53,7 +53,6 @@ class OneLoginTest extends TestCase
         $this->artisan('petugas:gabung-akun', ['--coba' => true])->assertSuccessful();
 
         $this->assertSame($this->old->id, $this->member->fresh()->user_id);
-        $this->assertFalse($this->staff->fresh()->must_change_password);
     }
 
     public function test_merging_puts_the_member_record_behind_the_staff_account_and_closes_the_old_one()
@@ -65,7 +64,6 @@ class OneLoginTest extends TestCase
 
         $this->assertSame($this->staff->id, $this->member->user_id);
         $this->assertTrue($this->member->visits->contains($visit));
-        $this->assertTrue($this->staff->must_change_password);
         $this->assertFalse(Hash::check(self::NIP, $this->old->fresh()->password));
         $this->assertSame("nonaktif.{$this->old->id}@anggota.invalid", $this->old->fresh()->email);
     }
@@ -79,34 +77,33 @@ class OneLoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_staff_choose_a_new_password_then_use_both_portals()
+    public function test_staff_use_both_portals_with_their_starting_password()
     {
         $this->merge();
         $this->signIn('petugas123')->assertRedirect('/dashboard');
-        $this->get('/staf')->assertRedirect(route('sandi'));
-        $this->get('/pemustaka')->assertRedirect(route('sandi'));
-        // A desk already signed in keeps recording.
-        $this->get(route('staf.kunjungan.desk'))->assertOk();
-
-        foreach (['petugas123', 'CONTOH123', self::NIP, 'pendek'] as $bad) {
-            $this->put(route('sandi.update'), ['password' => $bad, 'password_confirmation' => $bad])->assertSessionHasErrors('password');
-        }
-        $this->put(route('sandi.update'), ['password' => 'kopi-hangat-pagi', 'password_confirmation' => 'kopi-hangat-pagi'])->assertRedirect('/dashboard');
 
         $this->get('/dashboard')->assertRedirect('/staf');
         $this->get('/staf')->assertInertia(fn (Assert $page) => $page->where('member.member_number', self::NIP));
         $this->get('/pemustaka')->assertInertia(fn (Assert $page) => $page->component('pemustaka/beranda'));
-        $this->get(route('sandi'))->assertRedirect('/dashboard');
 
         $this->post('/logout')->assertRedirect('/login');
-        $this->signIn('petugas123')->assertSessionHasErrors('email');
-        $this->signIn('kopi-hangat-pagi')->assertRedirect('/dashboard');
+    }
+
+    public function test_a_password_staff_choose_themselves_is_not_their_nip_or_name()
+    {
+        $this->merge();
+        $this->actingAs($this->staff);
+        $change = fn (string $new) => $this->put(route('password.update'), ['current_password' => 'petugas123', 'password' => $new, 'password_confirmation' => $new]);
+
+        $change('CONTOH123')->assertSessionHasErrors('password');
+        $change(self::NIP)->assertSessionHasErrors('password');
+        $change('kopi-hangat-pagi')->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('kopi-hangat-pagi', $this->staff->fresh()->password));
     }
 
     public function test_the_scanner_records_staff_in_and_out_with_the_qr_of_the_staff_portal()
     {
         $this->merge();
-        $this->staff->forceFill(['must_change_password' => false])->save();
         $this->actingAs($this->staff);
 
         $code = $this->getJson(route('pemustaka.presensi.code'))->assertOk()->assertJsonPath('purposes', Visit::PURPOSES)->json('code');

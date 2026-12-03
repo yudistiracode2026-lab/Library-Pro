@@ -49,7 +49,6 @@ class NewPasswordController extends Controller
                 $user->forceFill([
                     'password' => Hash::make($request->password),
                     'remember_token' => Str::random(60),
-                    'must_change_password' => false,
                 ])->save();
 
                 // A reset means the account may have been lost: its phone no longer counts.

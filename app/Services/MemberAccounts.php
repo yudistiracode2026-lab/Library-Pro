@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Models\Employee;
 use App\Models\Member;
 use App\Models\User;
-use App\Rules\NotGuessable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -73,8 +72,7 @@ class MemberAccounts
     /**
      * Puts the member record behind the staff account, so one sign-in opens
      * both portals. Visits and loans hang on the member record and stay. The
-     * separate member account is closed, not deleted. A staff account still
-     * on its starting password has to choose a new one.
+     * separate member account is closed, not deleted.
      *
      * @return string what was done
      */
@@ -98,14 +96,6 @@ class MemberAccounts
             } elseif (! $merged) {
                 $member->update(['user_id' => $user->id]);
                 $old && $this->close($old);
-            }
-
-            $user->setRelation('member', $member);
-            foreach (NotGuessable::guesses($user) as $guess) {
-                if (Hash::check($guess, $user->password)) {
-                    $user->forceFill(['must_change_password' => true])->save();
-                    break;
-                }
             }
 
             return $merged ? 'sudah satu akun' : "digabung dengan data pemustaka #{$member->id}";

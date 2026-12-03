@@ -16,14 +16,10 @@ class MergeStaffAccounts extends Command
     public function handle(MemberAccounts $accounts): int
     {
         DB::beginTransaction();
-        $rows = Employee::with('user')->orderBy('id')->get()->map(function (Employee $employee) use ($accounts) {
-            $result = $accounts->mergeStaff($employee);
-
-            return [$employee->name, $result, $employee->user?->must_change_password ? 'ya' : 'tidak'];
-        });
+        $rows = Employee::with('user')->orderBy('id')->get()->map(fn (Employee $employee) => [$employee->name, $accounts->mergeStaff($employee)]);
         $this->option('coba') ? DB::rollBack() : DB::commit();
 
-        $this->table(['Petugas', 'Hasil', 'Wajib ganti sandi'], $rows);
+        $this->table(['Petugas', 'Hasil'], $rows);
         $this->info($this->option('coba') ? 'Uji coba: tidak ada yang disimpan.' : 'Tersimpan.');
 
         return self::SUCCESS;
