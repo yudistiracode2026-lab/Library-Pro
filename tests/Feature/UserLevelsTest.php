@@ -103,12 +103,12 @@ class UserLevelsTest extends TestCase
         $this->assertTrue($record->fresh()->is_head);
     }
 
-    public function test_staff_sign_in_with_their_nip_on_the_staff_page()
+    public function test_staff_sign_in_with_their_nip()
     {
         $user = User::factory()->create(['role' => UserRole::Sirkulasi, 'email' => '199001012020121001@pegawai.invalid', 'password' => Hash::make('contoh-sandi-uji')]);
         Employee::create(['kind' => 'tendik', 'nip' => '199001012020121001', 'name' => 'Petugas Contoh', 'golongan' => 'II/c', 'position' => 'Pengadministrasi Perkantoran', 'status' => 'Aktif', 'user_id' => $user->id]);
 
-        $this->post(route('staf.login.store'), ['email' => '199001012020121001', 'password' => 'contoh-sandi-uji'])->assertRedirect();
+        $this->post(route('login'), ['email' => '199001012020121001', 'password' => 'contoh-sandi-uji'])->assertRedirect();
         $this->assertAuthenticatedAs($user);
     }
 }

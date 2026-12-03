@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\Auth\StartingPasswordController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,12 +22,8 @@ Route::middleware('guest')->group(function () {
 
     Route::post('login', [AuthenticatedSessionController::class, 'store']);
 
-    // Staff sign in on their own page; it is shared with them, not linked from the website.
-    Route::get('staf/masuk', [AuthenticatedSessionController::class, 'createStaff'])
-        ->name('staf.login');
-
-    Route::post('staf/masuk', [AuthenticatedSessionController::class, 'storeStaff'])
-        ->name('staf.login.store');
+    // The staff sign-in page until December 2026, still in bookmarks.
+    Route::redirect('staf/masuk', '/login');
 
     Route::get('forgot-password', [PasswordResetLinkController::class, 'create'])
         ->name('password.request');
@@ -57,6 +54,12 @@ Route::middleware('auth')->group(function () {
         ->name('password.confirm');
 
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
+
+    Route::get('kata-sandi-baru', [StartingPasswordController::class, 'edit'])
+        ->name('sandi');
+
+    Route::put('kata-sandi-baru', [StartingPasswordController::class, 'update'])
+        ->name('sandi.update');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

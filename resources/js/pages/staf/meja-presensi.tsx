@@ -196,7 +196,7 @@ export default function MejaPresensi({ codeLength, inside: startInside, recent: 
             {expired && (
                 <div className="bg-danger-soft text-danger rounded-lg px-5 py-4 font-semibold">
                     Sesi login petugas habis, pindaian tidak tercatat.{' '}
-                    <a href={route('staf.login')} className="underline">
+                    <a href={route('staf.kunjungan.desk')} className="underline">
                         Masuk lagi
                     </a>
                 </div>

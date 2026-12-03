@@ -16,6 +16,8 @@ interface MemberRow {
     email: string | null;
     status: string;
     has_account: boolean;
+    /** Library staff sign in with their staff password, which is not reset here. */
+    is_staff: boolean;
     open_loans: number;
 }
 
@@ -85,17 +87,19 @@ export default function Pemustaka({ records, filters, options, importReport }: P
                 numbered
                 grid="minmax(0,1.8fr) 130px minmax(0,1.2fr) 100px 90px 100px"
                 describeRow={(m) => m.name}
-                rowActions={(m) => (
-                    <button
-                        type="button"
-                        title="Reset kata sandi portal"
-                        aria-label={`Reset kata sandi portal ${m.name}`}
-                        onClick={() => setResetting(m)}
-                        className="text-fg-2 grid size-[34px] cursor-pointer place-items-center rounded-[9px] hover:bg-teal-50 hover:text-teal-700"
-                    >
-                        <KeyRound className="size-4" />
-                    </button>
-                )}
+                rowActions={(m) =>
+                    !m.is_staff && (
+                        <button
+                            type="button"
+                            title="Reset kata sandi portal"
+                            aria-label={`Reset kata sandi portal ${m.name}`}
+                            onClick={() => setResetting(m)}
+                            className="text-fg-2 grid size-[34px] cursor-pointer place-items-center rounded-[9px] hover:bg-teal-50 hover:text-teal-700"
+                        >
+                            <KeyRound className="size-4" />
+                        </button>
+                    )
+                }
                 columns={[
                     {
                         label: 'Nama',

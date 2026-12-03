@@ -30,27 +30,23 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // An email address, or a member's NIT/NIP as in the member portal.
+            // A NIT/NIP, or the account's email address.
             'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string'],
         ];
     }
 
     /**
-     * Attempt to authenticate the request's credentials through one of the
-     * two sign-in pages: members at /login, staff at /staf/masuk. A correct
-     * password at the wrong page signs nobody in and points to the right one.
-     *
-     * @param  'pemustaka'|'staf'  $portal
+     * Attempt to authenticate the request's credentials.
      *
      * @throws ValidationException
      */
-    public function authenticate(string $portal = 'pemustaka'): void
+    public function authenticate(): void
     {
         $this->ensureIsNotRateLimited();
 
         $provider = Auth::getProvider();
-        $user = $provider->retrieveByCredentials(['email' => $this->loginEmail($portal)]);
+        $user = $provider->retrieveByCredentials(['email' => $this->loginEmail()]);
 
         if (! $user || ! $provider->validateCredentials($user, ['password' => $this->string('password')->toString()])) {
             RateLimiter::hit($this->throttleKey());
@@ -60,26 +56,16 @@ class LoginRequest extends FormRequest
             ]);
         }
 
-        if ($user->isStaff() !== ($portal === 'staf')) {
-            throw ValidationException::withMessages([
-                'email' => $user->isStaff()
-                    ? 'Akun petugas masuk lewat halaman login staf.'
-                    : 'Akun pemustaka masuk lewat halaman login pemustaka.',
-            ]);
-        }
-
         RateLimiter::clear($this->throttleKey());
         Auth::login($user, $this->boolean('remember'));
     }
 
     /**
      * The account email for the given login: the input itself, or the email
-     * of the account behind a number: the employee with that NIP on the
-     * staff page, the member with that NIT/NIP on the members' page.
-     *
-     * @param  'pemustaka'|'staf'  $portal
+     * of the account behind a number. Library staff are members too; their
+     * NIP always means the staff account, never one with the NIP as password.
      */
-    private function loginEmail(string $portal): string
+    private function loginEmail(): string
     {
         $login = trim($this->string('email')->toString());
 
@@ -87,11 +73,9 @@ class LoginRequest extends FormRequest
             return $login;
         }
 
-        if ($portal === 'staf') {
-            return Employee::where('nip', $login)->whereNotNull('user_id')->first()?->user?->email ?? $login;
-        }
-
-        return Member::where('member_number', $login)->whereNotNull('user_id')->first()?->user?->email ?? $login;
+        return Employee::where('nip', $login)->whereNotNull('user_id')->first()?->user?->email
+            ?? Member::where('member_number', $login)->whereNotNull('user_id')->first()?->user?->email
+            ?? $login;
     }
 
     /**

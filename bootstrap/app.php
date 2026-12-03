@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
@@ -19,15 +20,13 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->web(append: [
             HandleInertiaRequests::class,
+            EnsurePasswordChanged::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
         ]);
-
-        // A signed-out visit to a staff page goes to the staff sign-in page.
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('staf', 'staf/*') ? route('staf.login') : route('login'));
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Branded Inertia error page. Server errors keep Laravel's debug

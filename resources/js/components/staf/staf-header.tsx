@@ -1,3 +1,4 @@
+import { MyPresence } from '@/components/staf/my-presence';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { UserMenuContent } from '@/components/user-menu-content';
@@ -16,7 +17,7 @@ const ROLE_LABEL = {
 } as const;
 
 export function StafHeader({ title, crumb }: { title: string; crumb: string }) {
-    const { auth } = usePage<SharedData>().props;
+    const { auth, member } = usePage<SharedData>().props;
     const getInitials = useInitials();
 
     return (
@@ -27,6 +28,7 @@ export function StafHeader({ title, crumb }: { title: string; crumb: string }) {
                 <span className="font-display truncate text-[17px] font-bold">{title}</span>
             </div>
 
+            {member && <MyPresence />}
             <span className="text-fg-2 hidden rounded-xl bg-slate-100 px-3.5 py-1.5 text-[13px] font-semibold sm:inline-flex dark:bg-slate-800">
                 {ROLE_LABEL[auth.user.role]}
             </span>

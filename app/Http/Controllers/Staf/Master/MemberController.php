@@ -32,12 +32,13 @@ class MemberController extends Controller
 
     public function index(Request $request): Response
     {
-        $members = $this->sorted($this->query($request), $request, $this->sortColumns(), fn ($m) => $m->orderBy('name'))->paginate(25)->withQueryString();
+        $members = $this->sorted($this->query($request)->with('user'), $request, $this->sortColumns(), fn ($m) => $m->orderBy('name'))->paginate(25)->withQueryString();
 
         return Inertia::render('staf/master/pemustaka', [
             'records' => $members->through(fn (Member $m) => [
                 ...$m->only(['id', 'member_number', 'name', 'type', 'study_program', 'email', 'status']),
                 'has_account' => $m->user_id !== null,
+                'is_staff' => (bool) $m->user?->isStaff(),
                 'open_loans' => $m->open_loans_count,
             ]),
             'filters' => ['q' => $request->string('q')->toString(), ...$this->sortFilters($request, $this->sortColumns())],
@@ -60,6 +61,10 @@ class MemberController extends Controller
     /** Gives the member their NIT/NIP back as the portal password, for one who forgot it. */
     public function resetPassword(Member $record, MemberAccounts $accounts): RedirectResponse
     {
+        if ($record->user?->isStaff()) {
+            return back()->with('error', 'Petugas perpustakaan memakai kata sandi staf, jadi tidak bisa dikembalikan ke NIP.');
+        }
+
         $accounts->resetToNumber($record);
 
         return back()->with('success', "Kata sandi portal {$record->name} kembali ke NIT/NIP ({$record->member_number}).");
@@ -134,6 +139,11 @@ class MemberController extends Controller
 
     public function destroy(Member $record): RedirectResponse
     {
+        // Its account is also the sign-in to the staff portal.
+        if ($record->user?->isStaff()) {
+            return back()->with('error', 'Data ini milik petugas perpustakaan dan dipakai untuk login serta presensinya, jadi tidak bisa dihapus.');
+        }
+
         if ($record->loans()->exists()) {
             return back()->with('error', 'Pemustaka ini punya riwayat peminjaman. Ubah statusnya menjadi Diblokir saja, ya.');
         }

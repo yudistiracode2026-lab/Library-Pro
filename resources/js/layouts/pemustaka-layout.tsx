@@ -3,6 +3,7 @@ import { initials } from '@/components/staf/ui';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    ArrowLeft,
     Award,
     Bell,
     BookLock,
@@ -100,6 +101,15 @@ export default function PemustakaLayout({ title, children, wide }: { title: stri
                             <Menu className="size-5" />
                         </button>
                         <span className="font-display min-w-0 flex-1 truncate text-[17px] font-bold">{title}</span>
+                        {auth.user.role !== 'pemustaka' && (
+                            <Link
+                                href={route('staf.dashboard')}
+                                className="text-fg-1 flex h-[38px] flex-none items-center gap-2 rounded-[10px] bg-slate-100 px-3 text-[13px] font-semibold hover:bg-teal-50 hover:text-teal-700 dark:bg-slate-700"
+                            >
+                                <ArrowLeft className="size-4" />
+                                Portal staf
+                            </Link>
+                        )}
                         <Link
                             href={route('pemustaka.beranda')}
                             aria-label="Notifikasi"

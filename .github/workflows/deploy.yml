@@ -56,6 +56,6 @@ jobs:
 
       - name: Check the site
         run: |
-          for path in / /staf/masuk; do
+          for path in / /login; do
             curl -fsS -o /dev/null --retry 3 --retry-delay 5 "https://pustagra.unrest.pro$path"
           done

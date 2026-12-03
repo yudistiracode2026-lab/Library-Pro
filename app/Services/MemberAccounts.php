@@ -6,13 +6,15 @@ use App\Enums\UserRole;
 use App\Models\Employee;
 use App\Models\Member;
 use App\Models\User;
+use App\Rules\NotGuessable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
  * Member portal accounts. A member signs in with their NIT/NIP as both the
- * login and the password; members cannot change it.
+ * login and the password; members cannot change it. Library staff have one
+ * account for both portals: their staff account, with its own password.
  */
 class MemberAccounts
 {
@@ -22,6 +24,9 @@ class MemberAccounts
     /** Creates the member's account, or gives an existing one its NIT/NIP back as the password. */
     public function resetToNumber(Member $member): User
     {
+        // A NIP is no secret, and this account opens the staff portal.
+        throw_if($member->user?->isStaff(), \LogicException::class, 'Akun petugas tidak memakai NIP sebagai kata sandi.');
+
         return DB::transaction(function () use ($member) {
             $user = $member->user ?? new User;
             $user->forceFill([
@@ -57,10 +62,66 @@ class MemberAccounts
         }
 
         if ($member->user_id === null) {
-            $this->resetToNumber($member);
+            $employee->user && ! $employee->user->member
+                ? $member->update(['user_id' => $employee->user_id])
+                : $this->resetToNumber($member);
         }
 
         return $member;
+    }
+
+    /**
+     * Puts the member record behind the staff account, so one sign-in opens
+     * both portals. Visits and loans hang on the member record and stay. The
+     * separate member account is closed, not deleted. A staff account still
+     * on its starting password has to choose a new one.
+     *
+     * @return string what was done
+     */
+    public function mergeStaff(Employee $employee): string
+    {
+        $user = $employee->user;
+        if (! $user) {
+            return 'dilewati: belum punya akun staf';
+        }
+
+        $member = Member::firstWhere('member_number', $employee->nip);
+        $old = $member?->user;
+        if (($user->member && ! $user->member->is($member)) || ($old && ! $old->is($user) && $old->isStaff())) {
+            return 'dilewati: tersambung ke data lain, periksa manual';
+        }
+
+        return DB::transaction(function () use ($employee, $user, $member, $old) {
+            $merged = $member && $old?->is($user);
+            if (! $member) {
+                $member = $this->forEmployee($employee);
+            } elseif (! $merged) {
+                $member->update(['user_id' => $user->id]);
+                $old && $this->close($old);
+            }
+
+            $user->setRelation('member', $member);
+            foreach (NotGuessable::guesses($user) as $guess) {
+                if (Hash::check($guess, $user->password)) {
+                    $user->forceFill(['must_change_password' => true])->save();
+                    break;
+                }
+            }
+
+            return $merged ? 'sudah satu akun' : "digabung dengan data pemustaka #{$member->id}";
+        });
+    }
+
+    /** Nobody can sign in to this account or reset its password any more. */
+    private function close(User $user): void
+    {
+        DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+        DB::table('sessions')->where('user_id', $user->id)->delete();
+        $user->forceFill([
+            'email' => "nonaktif.{$user->id}@anggota.invalid",
+            'password' => Str::random(60),
+            'remember_token' => Str::random(60),
+        ])->save();
     }
 
     /**

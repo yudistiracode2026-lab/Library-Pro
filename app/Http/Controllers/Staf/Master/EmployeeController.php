@@ -58,7 +58,7 @@ class EmployeeController extends Controller
             $accounts->forEmployee($employee);
         });
 
-        return back()->with('success', 'Data pegawai ditambahkan, sekaligus terdaftar sebagai pemustaka (NIP sebagai nama pengguna dan kata sandi portal).');
+        return back()->with('success', 'Data pegawai ditambahkan, sekaligus terdaftar sebagai pemustaka (NIP sebagai nama pengguna dan kata sandi portal pemustaka).');
     }
 
     public function update(Request $request, Employee $record, MemberAccounts $accounts): RedirectResponse

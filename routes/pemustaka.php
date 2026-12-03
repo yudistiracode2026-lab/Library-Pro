@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 | Member portal (design/Portal Pemustaka.dc.html). Every page needs an
 | account linked to a member record; the controllers check that.
 */
-Route::middleware(['auth', 'role:pemustaka'])->prefix('pemustaka')->name('pemustaka.')->group(function () {
+Route::middleware(['auth', 'role:anggota'])->prefix('pemustaka')->name('pemustaka.')->group(function () {
     Route::get('/', HomeController::class)->name('beranda');
     Route::get('presensi/kode', [HomeController::class, 'presenceCode'])->name('presensi.code');
     Route::post('presensi/perangkat', [HomeController::class, 'registerDevice'])->name('presensi.device');

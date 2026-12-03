@@ -58,12 +58,12 @@ class MemberAccountsTest extends TestCase
     public function test_library_staff_become_members_with_their_nip()
     {
         $this->actingAs(User::factory()->admin()->create());
-        $employee = ['name' => 'Dewi Anggraini', 'nip' => '198206242003122002', 'golongan' => 'III/a', 'position' => 'Pustakawan Ahli Pertama', 'status' => 'Aktif'];
+        $employee = ['name' => 'Dewi Anggraini', 'nip' => '199001012020121009', 'golongan' => 'III/a', 'position' => 'Pustakawan Ahli Pertama', 'status' => 'Aktif'];
 
         $this->post(route('staf.pustakawan.store'), $employee)->assertSessionHasNoErrors();
-        $member = Member::where('member_number', '198206242003122002')->sole();
+        $member = Member::where('member_number', '199001012020121009')->sole();
         $this->assertSame(['Tendik', 'Tendik', 'Aktif'], [$member->type, $member->study_program, $member->status]);
-        $this->assertTrue(Hash::check('198206242003122002', $member->user->password));
+        $this->assertTrue(Hash::check('199001012020121009', $member->user->password));
 
         // Already a member but marked inactive, as many SLiMS records are: made active.
         $this->member('199001012015031001')->update(['type' => 'Tendik', 'study_program' => 'Tendik', 'status' => 'Nonaktif']);

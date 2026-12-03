@@ -54,7 +54,11 @@ class HomeController extends Controller
     {
         $purpose = $request->integer('keperluan');
 
-        return response()->json(PresenceCode::payload($this->member($request), array_key_exists($purpose, Visit::PURPOSES) ? $purpose : 0));
+        return response()->json([
+            ...PresenceCode::payload($this->member($request), array_key_exists($purpose, Visit::PURPOSES) ? $purpose : 0),
+            // For the QR opened from the staff portal, which has no page props of its own.
+            'purposes' => Visit::PURPOSES,
+        ]);
     }
 
     /** Lets this phone show the member's QR on the sign-in page. */
