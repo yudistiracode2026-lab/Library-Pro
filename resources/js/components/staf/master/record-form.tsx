@@ -108,23 +108,23 @@ export function RecordForm({ open, onOpenChange, title, fields, initial, method,
                     )}
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {visible.map((field) => (
-                            <FieldBlock key={field.name} field={field}>
-                                <Field
-                                    field={field}
-                                    value={form.data[field.name]}
-                                    values={form.data}
-                                    error={fieldError(form.errors, field.name)}
-                                    onChange={(value) => form.setData(field.name, value)}
-                                    set={(name, value) => form.setData(name, value)}
-                                />
-                                {field.assist && (
-                                    <div className="sm:col-span-2">
-                                        {field.assist({ values: form.data, set: (name, value) => form.setData(name, value) })}
-                                    </div>
-                                )}
-                            </FieldBlock>
-                        ))}
+                        {visible.map((field) => {
+                            const assist = field.assist?.({ values: form.data, set: (name, value) => form.setData(name, value) });
+
+                            return (
+                                <FieldBlock key={field.name} field={field}>
+                                    <Field
+                                        field={field}
+                                        value={form.data[field.name]}
+                                        values={form.data}
+                                        error={fieldError(form.errors, field.name)}
+                                        onChange={(value) => form.setData(field.name, value)}
+                                        set={(name, value) => form.setData(name, value)}
+                                    />
+                                    {assist && <div className="sm:col-span-2">{assist}</div>}
+                                </FieldBlock>
+                            );
+                        })}
                     </div>
 
                     <div className="mt-2 flex justify-end gap-2">

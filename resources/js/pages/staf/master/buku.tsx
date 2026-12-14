@@ -4,7 +4,7 @@ import { CoverPicker, removeCover } from '@/components/staf/cover-capture';
 import { DdcAssist } from '@/components/staf/ddc-assist';
 import { Badge, Cell, COLLECTION_TONES, StatusBadge } from '@/components/staf/master/cells';
 import { MasterPage } from '@/components/staf/master/master-page';
-import { type FormValues } from '@/components/staf/master/record-form';
+import { type FieldDef, type FormValues } from '@/components/staf/master/record-form';
 import StafLayout from '@/layouts/staf-layout';
 import { type Paginated, type SelectOption } from '@/types';
 import { router } from '@inertiajs/react';
@@ -68,6 +68,10 @@ interface BukuProps {
 const isEbook = (v: FormValues) => v.type === 'ebook';
 const isPrinted = (v: FormValues) => v.type !== 'ebook';
 /** The DDC class is derived from a classification number such as 346.04. */
+/** Class number suggestions (DDC), shown once under the classification and call number. */
+const ddcAssist: NonNullable<FieldDef['assist']> = ({ values, set }) => (
+    <DdcAssist values={values} set={set} bookId={typeof values._id === 'number' ? values._id : undefined} />
+);
 const hasClassNumber = (v: FormValues) => /(^|[^0-9])[0-9][0-9xX]{2}([^0-9]|$)/.test(String(v.classification ?? ''));
 const suggest = (jenis: string) => route('staf.buku.suggest', { jenis });
 
@@ -320,9 +324,16 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                             placeholder: 'mis. 346.04',
                             hint: 'Kelas DDC utama mengikuti angka ini',
                             section: 'Klasifikasi & subjek',
-                            assist: ({ values, set }) => (
-                                <DdcAssist values={values} set={set} bookId={typeof values._id === 'number' ? values._id : undefined} />
-                            ),
+                            // Printed books show the suggestions under the call number beside this field.
+                            assist: (form) => (isEbook(form.values) ? ddcAssist(form) : null),
+                        },
+                        {
+                            name: 'call_number',
+                            label: 'No. panggil',
+                            required: true,
+                            hidden: isEbook,
+                            placeholder: 'mis. 346.04 Boe h',
+                            assist: ddcAssist,
                         },
                         { name: 'ddc_class', label: 'Kelas DDC', type: 'select', options: options.ddc, hidden: hasClassNumber },
                         {
@@ -380,7 +391,6 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                             placeholder: 'Nama orang atau instansi',
                             hidden: (v) => !String(v.acquisition ?? '').startsWith('Sumbangan'),
                         },
-                        { name: 'call_number', label: 'No. panggil', required: true, hidden: isEbook, placeholder: 'mis. 346.04 Boe h' },
                         { name: 'rack_id', label: 'Rak', type: 'select', options: options.racks, hidden: isEbook },
                         { name: 'copies', label: 'Jumlah eksemplar', type: 'number', required: true, hidden: isEbook },
                         {
