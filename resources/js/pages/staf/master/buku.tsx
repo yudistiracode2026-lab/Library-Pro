@@ -1,5 +1,6 @@
 import { BookCover } from '@/components/book-cover';
 import { AbstractScan } from '@/components/staf/abstract-scan';
+import { AddCopiesDialog, SameTitle } from '@/components/staf/book-copies';
 import { CoverPicker, removeCover } from '@/components/staf/cover-capture';
 import { DdcAssist } from '@/components/staf/ddc-assist';
 import { Badge, Cell, COLLECTION_TONES, StatusBadge } from '@/components/staf/master/cells';
@@ -8,7 +9,8 @@ import { type FieldDef, type FormValues } from '@/components/staf/master/record-
 import StafLayout from '@/layouts/staf-layout';
 import { type Paginated, type SelectOption } from '@/types';
 import { router } from '@inertiajs/react';
-import { BookOpen, Camera, QrCode, Star, Tablet } from 'lucide-react';
+import { BookOpen, Camera, CopyPlus, QrCode, Star, Tablet } from 'lucide-react';
+import { useState } from 'react';
 
 interface BookRow {
     id: number;
@@ -76,6 +78,8 @@ const hasClassNumber = (v: FormValues) => /(^|[^0-9])[0-9][0-9xX]{2}([^0-9]|$)/.
 const suggest = (jenis: string) => route('staf.buku.suggest', { jenis });
 
 export default function Buku({ records, filters, summary, options }: BukuProps) {
+    const [adding, setAdding] = useState<BookRow | null>(null);
+
     return (
         <StafLayout title="Master buku & e-book" group="Master data">
             <MasterPage<BookRow>
@@ -106,6 +110,17 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                 }
                 rowActions={(b) => (
                     <>
+                        {b.type === 'fisik' && (
+                            <button
+                                type="button"
+                                title="Tambah eksemplar"
+                                aria-label={`Tambah eksemplar ${b.title}`}
+                                onClick={() => setAdding(b)}
+                                className="text-fg-2 grid size-[34px] cursor-pointer place-items-center rounded-[9px] hover:bg-teal-50 hover:text-teal-700"
+                            >
+                                <CopyPlus className="size-4" />
+                            </button>
+                        )}
                         <CoverAction id={b.id} title={b.title} />
                         {b.type === 'fisik' && (
                             <a
@@ -243,6 +258,7 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                         abstract: '',
                         cover: null,
                         cover_url: null,
+                        copy_cover_from: null,
                         featured: false,
                         collection_type: 'Buku teks',
                         material_type: '',
@@ -294,7 +310,17 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                         status: b.status ?? 'Terbit',
                     }),
                     fields: [
-                        { name: 'title', label: 'Judul', span: 2, required: true, section: 'Data bibliografi' },
+                        {
+                            name: 'title',
+                            label: 'Judul',
+                            span: 2,
+                            required: true,
+                            section: 'Data bibliografi',
+                            // A new entry: titles already catalogued, to add copies instead.
+                            assist: ({ values, set }) => (
+                                <SameTitle values={values} set={set} acquisitions={options.acquisitions} nextInventory={options.nextInventory} />
+                            ),
+                        },
                         { name: 'series_title', label: 'Judul seri', span: 2, placeholder: 'Jika ada' },
                         {
                             name: 'authors',
@@ -384,6 +410,7 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                             options: options.acquisitions,
                             required: true,
                             section: 'Perolehan & lokasi',
+                            hint: 'Untuk eksemplar yang dibuat lewat formulir ini. Eksemplar lain boleh beda asal (tombol Tambah eksemplar).',
                         },
                         {
                             name: 'donor',
@@ -415,6 +442,12 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                         { name: 'status', label: 'Status', type: 'select', options: options.ebookStatuses, required: true, hidden: isPrinted },
                     ],
                 }}
+            />
+            <AddCopiesDialog
+                book={adding}
+                acquisitions={options.acquisitions}
+                nextInventory={options.nextInventory}
+                onClose={() => setAdding(null)}
             />
         </StafLayout>
     );

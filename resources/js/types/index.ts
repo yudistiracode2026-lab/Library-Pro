@@ -59,7 +59,7 @@ export interface SharedData {
     auth: Auth;
     stafMenu: StafMenuGroup[] | null;
     member: { name: string; member_number: string; study_program: string | null } | null;
-    flash: { success: string | null; error: string | null };
+    flash: { success: string | null; error: string | null; newCopies?: { book: number; codes: string[] } | null };
     [key: string]: unknown;
 }
 

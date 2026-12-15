@@ -51,6 +51,8 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                // Copies just added to a title, for printing their labels.
+                'newCopies' => fn () => $request->session()->get('newCopies'),
             ],
         ]);
     }

@@ -18,7 +18,8 @@ class BookCopy extends Model
     /** Not found during stock-taking. */
     public const LOST = 'hilang';
 
-    protected $fillable = ['book_id', 'code', 'status'];
+    /** acquisition and donor: each copy's own, as copies of one title can be bought or donated. */
+    protected $fillable = ['book_id', 'code', 'status', 'acquisition', 'donor'];
 
     /**
      * @return BelongsTo<Book, $this>

@@ -70,6 +70,9 @@ class BookController extends Controller
             if ($book->isPrinted()) {
                 $book->syncCopyCount((int) $data['copies'], $data['inventory_start'] ?? null, $data['acquired_year'] ?? null);
             }
+            if (! $request->hasFile('cover') && ($source = Book::find($data['copy_cover_from'] ?? 0))) {
+                $book->copyCoverFrom($source);
+            }
         });
 
         return back()->with('success', 'Koleksi ditambahkan.');
@@ -155,6 +158,9 @@ class BookController extends Controller
             'buku.*' => ['integer'],
             'sejak' => ['nullable', 'date'],
             'ukuran' => ['nullable', 'in:sedang,kecil'],
+            // Just the copies added a moment ago.
+            'kode' => ['nullable', 'array', 'max:500'],
+            'kode.*' => ['string', 'max:20'],
         ]);
         $ids = $data['buku'] ?? [];
         $books = $ids ? Book::whereIn('id', $ids) : $this->query($request)->setEagerLoads([]);
@@ -163,6 +169,7 @@ class BookController extends Controller
             ->join('books', 'books.id', '=', 'book_copies.book_id')
             ->whereIn('book_copies.book_id', $books->where('type', Book::PRINTED)->select('books.id'))
             ->when($data['sejak'] ?? null, fn ($c, $since) => $c->whereDate('book_copies.created_at', '>=', $since))
+            ->when($data['kode'] ?? null, fn ($c, $codes) => $c->whereIn('book_copies.code', $codes))
             ->orderBy('books.title')->orderBy('book_copies.id')
             ->with('book:id,title,call_number,author_id', 'book.author:id,name')
             ->select('book_copies.*')
@@ -184,6 +191,71 @@ class BookController extends Controller
                 'ukuran' => $data['ukuran'] ?? 'sedang',
             ],
         ]);
+    }
+
+    /**
+     * Titles already in the catalogue that look like the one being entered:
+     * the same ISBN, or a title containing what was typed. Exact matches
+     * first. Each carries what a new edition can start from.
+     */
+    public function sameTitle(Request $request): JsonResponse
+    {
+        $data = $request->validate(['judul' => ['nullable', 'string', 'max:500'], 'isbn' => ['nullable', 'string', 'max:40']]);
+        $title = trim(preg_replace('/\s+/', ' ', $data['judul'] ?? ''));
+        $isbn = preg_replace('/[^0-9xX]/', '', $data['isbn'] ?? '');
+        $key = fn (?string $t) => trim(preg_replace('/[^a-z0-9]+/', ' ', mb_strtolower((string) $t)));
+
+        if (mb_strlen($title) < 5 && strlen($isbn) < 10) {
+            return response()->json([]);
+        }
+
+        $books = Book::query()
+            ->with(['author', 'authors', 'subjects', 'publisher'])
+            ->withCount('copies')
+            ->where(fn ($q) => $q
+                ->when(mb_strlen($title) >= 5, fn ($q) => $q->where('title', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $title).'%'))
+                ->when(strlen($isbn) >= 10, fn ($q) => $q->orWhereRaw("REPLACE(REPLACE(isbn, '-', ''), ' ', '') = ?", [$isbn])))
+            ->limit(30)
+            ->get()
+            ->sortBy(fn (Book $b) => [$key($b->title) === $key($title) || ($isbn !== '' && preg_replace('/[^0-9xX]/', '', (string) $b->isbn) === $isbn) ? 0 : 1, -$b->copies_count])
+            ->take(5)
+            ->values();
+
+        return response()->json($books->map(fn (Book $b) => [
+            ...$this->row($b),
+            'acquisitions' => $b->copies()->selectRaw('acquisition, COUNT(*) AS n')->groupBy('acquisition')->pluck('n', 'acquisition'),
+        ]));
+    }
+
+    /**
+     * More copies of a title already catalogued: only the copies are new,
+     * each with its own acquisition and inventory number.
+     */
+    public function addCopies(Request $request, Book $book): RedirectResponse
+    {
+        abort_unless($book->isPrinted(), 404);
+
+        $data = $request->validate([
+            'count' => ['required', 'integer', 'min:1', 'max:200'],
+            'acquisition' => ['required', Rule::in(MasterOptions::ACQUISITIONS)],
+            'donor' => ['nullable', 'string', 'max:255'],
+            'inventory_start' => ['nullable', 'integer', 'min:1', 'max:99999999'],
+            'acquired_year' => ['nullable', 'integer', 'min:2000', 'max:'.(now()->year + 1)],
+        ], [], [
+            'count' => 'jumlah eksemplar', 'acquisition' => 'asal perolehan', 'donor' => 'nama penyumbang',
+            'inventory_start' => 'no. inventaris awal', 'acquired_year' => 'tahun pengadaan',
+        ]);
+
+        $before = $book->copies()->pluck('id');
+        DB::transaction(fn () => $book->syncCopyCount(
+            $before->count() + (int) $data['count'], $data['inventory_start'] ?? null, $data['acquired_year'] ?? null,
+            $data['acquisition'], $data['donor'] ?? null,
+        ));
+        $codes = $book->copies()->whereNotIn('id', $before)->orderBy('id')->pluck('code')->all();
+
+        return back()
+            ->with('success', count($codes).' eksemplar ditambahkan ke '.$book->title.': '.implode(', ', $codes).'.')
+            ->with('newCopies', ['book' => $book->id, 'codes' => $codes]);
     }
 
     /** DDC numbers to suggest for the title being catalogued (Library of Congress and this catalogue). */
@@ -353,6 +425,8 @@ class BookController extends Controller
             'copies' => [$printed ? 'required' : 'nullable', 'integer', 'min:0', 'max:500'],
             'inventory_start' => ['nullable', 'integer', 'min:1', 'max:99999999'],
             'acquired_year' => ['nullable', 'integer', 'min:2000', 'max:'.(now()->year + 1)],
+            // A new edition entered from an existing title ("Salin dari judul ini").
+            'copy_cover_from' => ['nullable', 'integer'],
             'format' => [$printed ? 'nullable' : 'required', Rule::in(MasterOptions::EBOOK_FORMATS)],
             'file_size_mb' => ['nullable', 'numeric', 'min:0', 'max:9999'],
             'license_count' => [$printed ? 'nullable' : 'required', 'integer', 'min:1', 'max:9999'],

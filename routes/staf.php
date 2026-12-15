@@ -33,6 +33,10 @@ Route::middleware(['auth', 'role:staf'])
 
         // E-book file read in the member portal.
         Route::post('buku/{book}/berkas', [BookController::class, 'uploadFile'])->name('buku.file');
+        // More copies of a title already catalogued.
+        Route::post('buku/{book}/eksemplar', [BookController::class, 'addCopies'])->name('buku.copies');
+        // Titles like the one being entered, so it is not catalogued twice.
+        Route::get('buku/judul-sama', [BookController::class, 'sameTitle'])->name('buku.same');
         // Name suggestions for the catalogue form (authors, publishers, ...).
         Route::get('buku/saran', [BookController::class, 'suggest'])->name('buku.suggest');
         // QR labels to print and stick in the books, one per copy.

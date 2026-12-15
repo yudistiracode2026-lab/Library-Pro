@@ -10,11 +10,15 @@ use App\Models\Loan;
 use App\Models\Visit;
 use App\Support\MasterOptions;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    /** Copies read per query for the growth chart (small in tests, to read in several parts). */
+    public static int $growthChunk = 5000;
+
     public function __invoke(Request $request): Response
     {
         $hour = now()->hour;
@@ -45,7 +49,8 @@ class DashboardController extends Controller
             ],
             'presence' => $this->presence(),
             'collection' => $this->collection(),
-            'growth' => $this->growth(),
+            // Reads every copy: kept for ten minutes.
+            'growth' => Cache::remember('dashboard.growth', 600, fn () => $this->growth()),
             'visits' => collect(range(13, 0))->map(function ($ago) use ($visitsPerDay) {
                 $day = today()->subDays($ago);
 
@@ -123,8 +128,11 @@ class DashboardController extends Controller
     }
 
     /**
-     * New titles per year (the last seven) by acquisition source, for every
-     * collection type, so the page can switch types without a reload.
+     * New copies per year (the last seven) by their acquisition source, for
+     * every collection type, so the page can switch types without a reload.
+     * A copy's year is the one in its code ("21SM19280": 2021), as copies
+     * from the old catalogue were all entered here on one day. E-books have
+     * no copies and count as titles.
      *
      * @return array{years: list<int>, sources: list<string>, types: array<string, list<list<int>>>}
      */
@@ -132,18 +140,30 @@ class DashboardController extends Controller
     {
         $years = range(now()->year - 6, now()->year);
         $types = array_merge(['Semua jenis', 'Buku teks', 'E-book'], array_slice(MasterOptions::COLLECTION_TYPES, 1));
-        // One pass over plain rows; filtering models per cell was slow on
-        // a real catalogue.
-        $counts = [];
-        $rows = Book::query()->where('created_at', '>=', now()->setDate($years[0], 1, 1)->startOfDay())
-            ->toBase()->get(['type', 'collection_type', 'acquisition', 'created_at']);
+        $century = intdiv(now()->year, 100) * 100;
+        $yearOf = function (string $code, string $createdAt) use ($century): int {
+            if (! preg_match(Book::COPY_CODE, $code, $m)) {
+                return (int) substr($createdAt, 0, 4);
+            }
+            $year = $century + (int) $m[1];
 
-        foreach ($rows as $b) {
-            $year = (int) substr((string) $b->created_at, 0, 4);
-            $kind = $b->type === Book::EBOOK ? 'E-book' : $b->collection_type;
-            $counts[$kind][$year][$b->acquisition] = ($counts[$kind][$year][$b->acquisition] ?? 0) + 1;
-            $counts['Semua jenis'][$year][$b->acquisition] = ($counts['Semua jenis'][$year][$b->acquisition] ?? 0) + 1;
-        }
+            return $year > now()->year ? $year - 100 : $year;
+        };
+
+        // One pass over plain rows; filtering models per cell was slow on a real catalogue.
+        $counts = [];
+        $add = function (string $kind, int $year, ?string $source) use (&$counts) {
+            $counts[$kind][$year][$source] = ($counts[$kind][$year][$source] ?? 0) + 1;
+            $counts['Semua jenis'][$year][$source] = ($counts['Semua jenis'][$year][$source] ?? 0) + 1;
+        };
+
+        BookCopy::query()->join('books', 'books.id', '=', 'book_copies.book_id')->toBase()
+            ->select('book_copies.id', 'book_copies.code', 'book_copies.acquisition', 'book_copies.created_at', 'books.collection_type')
+            ->lazyById(self::$growthChunk, 'book_copies.id', 'id')
+            ->each(fn ($c) => $add($c->collection_type, $yearOf($c->code, (string) $c->created_at), $c->acquisition));
+        Book::query()->where('type', Book::EBOOK)->where('created_at', '>=', now()->setDate($years[0], 1, 1)->startOfDay())->toBase()
+            ->get(['acquisition', 'created_at'])
+            ->each(fn ($b) => $add('E-book', (int) substr((string) $b->created_at, 0, 4), $b->acquisition));
 
         $matrix = fn (string $kind) => array_map(fn ($year) => array_map(
             fn ($source) => $counts[$kind][$year][$source] ?? 0,

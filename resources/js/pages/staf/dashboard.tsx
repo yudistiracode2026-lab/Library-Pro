@@ -375,7 +375,7 @@ function CollectionGrowth({ growth, todayLabel }: { growth: DashboardProps['grow
                 <div>
                     <PanelTitle>Penambahan koleksi per tahun</PanelTitle>
                     <div className="text-fg-3 text-[13px]">
-                        Jumlah judul baru menurut asal perolehan · {first}–{last} ({last} s.d. {todayLabel})
+                        Jumlah eksemplar baru (e-book: judul) menurut asal perolehan · {first}–{last} ({last} s.d. {todayLabel})
                     </div>
                 </div>
                 <label className="text-fg-2 flex items-center gap-2 text-[13px] font-semibold">

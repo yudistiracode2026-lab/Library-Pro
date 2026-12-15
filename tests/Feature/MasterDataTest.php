@@ -98,7 +98,7 @@ class MasterDataTest extends TestCase
         // The dashboard chart keeps every acquisition class apart, in the order of the list.
         $this->get('/staf')->assertInertia(fn (Assert $page) => $page
             ->where('growth.sources', ['Pembelian (P)', 'Penyerahan mahasiswa, tendik dan dosen (PN)', 'Sumbangan mahasiswa (SM)', 'Sumbangan luar (SL)', 'Sumbangan pusat (SP)', 'Sumbangan dosen (SD)', 'Sumbangan individu (SI)', 'Sumbangan STPN (SS)'])
-            ->where('growth.types.Semua jenis.6', [1, 0, 0, 1, 0, 0, 0, 0]));
+            ->where('growth.types.Semua jenis.6', [3, 0, 0, 3, 0, 0, 0, 0])); // three copies of each title
     }
 
     public function test_qr_labels_are_one_per_copy_for_chosen_titles_or_the_filtered_list()

@@ -87,7 +87,7 @@ export function MasterPage<T extends { id: number }>({
     const allColumns: Column<T>[] = numbered
         ? [{ label: 'No', render: (row) => <span className="text-fg-3 font-mono text-[13px] tabular-nums">{numbers.get(row.id)}</span> }, ...columns]
         : columns;
-    const gridTemplate = `${numbered ? '44px ' : ''}${grid} ${rowActions ? 118 : 80}px`;
+    const gridTemplate = `${numbered ? '44px ' : ''}${grid} ${rowActions ? 'max-content' : '80px'}`;
     const editing = editor?.row ?? null;
 
     return (
