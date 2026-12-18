@@ -100,11 +100,14 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                     <a
                         href={route(
                             'staf.buku.labels',
-                            Object.fromEntries(Object.entries({ q: filters.q, jenis: filters.jenis }).filter(([, v]) => v)),
+                            // Without a search: an empty print list to fill title by title.
+                            filters.q || filters.jenis
+                                ? Object.fromEntries(Object.entries({ q: filters.q, jenis: filters.jenis }).filter(([, v]) => v))
+                                : { buku: [0] },
                         )}
                         target="_blank"
                         rel="noopener"
-                        title="Label QR untuk semua eksemplar dalam daftar ini (sesuai pencarian dan filter)"
+                        title="Pilih judul yang labelnya dicetak, atau label untuk hasil pencarian yang sedang tampil"
                         className="text-fg-1 flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-3.5 text-sm font-semibold hover:bg-slate-100 dark:bg-slate-800"
                     >
                         <QrCode className="size-4" />

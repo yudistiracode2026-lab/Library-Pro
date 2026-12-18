@@ -128,6 +128,23 @@ class BookCopiesTest extends TestCase
         $this->assertSame(2, $book->copies()->count());
     }
 
+    public function test_titles_are_added_to_one_print_list_in_the_order_chosen()
+    {
+        $hukum = $this->entry(['copies' => 2, 'inventory_start' => 23001]);
+        $geodesi = $this->entry(['title' => 'Geodesi Satelit', 'isbn' => null, 'call_number' => '526.1 ABI g', 'copies' => 1, 'inventory_start' => 23005]);
+
+        $this->getJson(route('staf.buku.labels.search', ['q' => 'geodesi']))->assertJsonCount(1)->assertJsonPath('0.id', $geodesi->id)->assertJsonPath('0.copies', 1);
+        $this->getJson(route('staf.buku.labels.search', ['q' => '26P23002']))->assertJsonPath('0.id', $hukum->id);
+
+        // Geodesi first, as it was added first; then both copies of Hukum.
+        $this->get(route('staf.buku.labels', ['buku' => [$geodesi->id, $hukum->id]]))->assertInertia(fn (Assert $page) => $page
+            ->where('chosen.0.title', 'Geodesi Satelit')->where('chosen.1.copies', 2)
+            ->where('labels', fn ($labels) => collect($labels)->pluck('code')->all() === ['26P23005', '26P23001', '26P23002']));
+
+        // An empty print list shows no labels, not the whole catalogue.
+        $this->get(route('staf.buku.labels', ['buku' => [0]]))->assertInertia(fn (Assert $page) => $page->has('labels', 0)->has('chosen', 0));
+    }
+
     public function test_the_same_title_is_found_by_title_or_isbn_while_entering()
     {
         $book = $this->entry();

@@ -45,6 +45,7 @@ Route::middleware(['auth', 'role:staf'])
         Route::get('buku/saran', [BookController::class, 'suggest'])->name('buku.suggest');
         // QR labels to print and stick in the books, one per copy.
         Route::get('buku/label', [BookController::class, 'labels'])->name('buku.labels');
+        Route::get('buku/label/cari', [BookController::class, 'labelSearch'])->name('buku.labels.search');
         // DDC numbers for the title being catalogued.
         Route::get('buku/saran-ddc', [BookController::class, 'ddcSuggestions'])->name('buku.ddc');
 

@@ -172,6 +172,8 @@ class BookController extends Controller
             ->whereIn('book_copies.book_id', $books->where('type', Book::PRINTED)->select('books.id'))
             ->when($data['sejak'] ?? null, fn ($c, $since) => $c->whereDate('book_copies.created_at', '>=', $since))
             ->when($data['kode'] ?? null, fn ($c, $codes) => $c->whereIn('book_copies.code', $codes))
+            // Chosen titles print in the order they were added; a filtered list by title.
+            ->when($ids, fn ($c) => $c->orderByRaw('CASE book_copies.book_id '.collect($ids)->map(fn ($id, $i) => 'WHEN '.(int) $id.' THEN '.$i)->implode(' ').' END'))
             ->orderBy('books.title')->orderBy('book_copies.id')
             ->with('book:id,title,call_number,author_id', 'book.author:id,name')
             ->select('book_copies.*')
@@ -185,6 +187,10 @@ class BookController extends Controller
                 'author' => $c->book->author?->name,
             ]),
             'page' => ['current' => $copies->currentPage(), 'last' => $copies->lastPage(), 'total' => $copies->total()],
+            // The print list: titles chosen one by one, in that order.
+            'chosen' => Book::whereIn('id', $ids)->with('author:id,name')->withCount('copies')->get()
+                ->sortBy(fn (Book $b) => array_search($b->id, $ids))->values()
+                ->map(fn (Book $b) => ['id' => $b->id, 'title' => $b->title, 'author' => $b->author?->name, 'call_number' => $b->call_number, 'copies' => $b->type === Book::PRINTED ? $b->copies_count : 0]),
             'filters' => [
                 'buku' => array_map('intval', $ids),
                 'q' => $request->string('q')->toString(),
@@ -193,6 +199,29 @@ class BookController extends Controller
                 'ukuran' => $data['ukuran'] ?? 'sedang',
             ],
         ]);
+    }
+
+    /**
+     * Printed titles to add to the label print list: by title, ISBN, call
+     * number, or the code of one of their copies.
+     */
+    public function labelSearch(Request $request): JsonResponse
+    {
+        $q = trim($request->string('q')->toString());
+        if (mb_strlen($q) < 2) {
+            return response()->json([]);
+        }
+        $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
+
+        return response()->json(Book::query()
+            ->where('type', Book::PRINTED)
+            ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('isbn', 'like', $like)->orWhere('call_number', 'like', $like)
+                ->orWhereHas('copies', fn ($c) => $c->where('code', $q)))
+            ->with('author:id,name')->withCount('copies')
+            ->orderByRaw('CASE WHEN title LIKE ? THEN 0 ELSE 1 END', [str_replace(['%', '_'], ['\\%', '\\_'], $q).'%'])
+            ->orderBy('title')
+            ->limit(10)->get()
+            ->map(fn (Book $b) => ['id' => $b->id, 'title' => $b->title, 'author' => $b->author?->name, 'call_number' => $b->call_number, 'year' => $b->year, 'copies' => $b->copies_count]));
     }
 
     /**
