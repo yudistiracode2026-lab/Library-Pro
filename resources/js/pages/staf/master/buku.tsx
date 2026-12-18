@@ -1,6 +1,7 @@
 import { BookCover } from '@/components/book-cover';
 import { AbstractScan } from '@/components/staf/abstract-scan';
 import { AddCopiesDialog, SameTitle } from '@/components/staf/book-copies';
+import { CopiesTable } from '@/components/staf/copies-table';
 import { CoverPicker, removeCover } from '@/components/staf/cover-capture';
 import { DdcAssist } from '@/components/staf/ddc-assist';
 import { Badge, Cell, COLLECTION_TONES, StatusBadge } from '@/components/staf/master/cells';
@@ -321,9 +322,6 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                         donor: b.donor ?? '',
                         call_number: b.call_number ?? '',
                         rack_id: b.rack_id,
-                        copies: String(b.copies),
-                        inventory_start: '',
-                        acquired_year: '',
                         format: b.format ?? 'PDF',
                         file_size_mb: b.file_size_mb != null ? String(b.file_size_mb) : '',
                         license_count: String(b.license_count ?? 1),
@@ -424,6 +422,33 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                         },
                         { name: 'featured', label: 'Buku unggulan', type: 'checkbox', hint: 'tampil di website' },
                         {
+                            name: 'copies_table',
+                            label: 'Eksemplar',
+                            section: 'Eksemplar & lokasi',
+                            hidden: (v) => isEbook(v) || !v._id,
+                            render: ({ values }) => (
+                                <CopiesTable
+                                    book={{
+                                        id: Number(values._id),
+                                        type: 'fisik',
+                                        title: String(values.title ?? ''),
+                                        authors: Array.isArray(values.authors) ? values.authors : [],
+                                        publisher: String(values.publisher ?? ''),
+                                        year: values.year ? Number(values.year) : null,
+                                        edition: values.edition ? String(values.edition) : null,
+                                        isbn: values.isbn ? String(values.isbn) : null,
+                                        ddc_class: String(values.ddc_class ?? ''),
+                                        cover: typeof values.cover_url === 'string' ? values.cover_url : null,
+                                        acquisition: values.acquisition ? String(values.acquisition) : null,
+                                        donor: values.donor ? String(values.donor) : null,
+                                        copies: 0,
+                                    }}
+                                    acquisitions={options.acquisitions}
+                                    nextInventory={options.nextInventory}
+                                />
+                            ),
+                        },
+                        {
                             name: 'acquisition',
                             label: 'Asal perolehan',
                             type: 'select',
@@ -431,20 +456,22 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                             required: true,
                             section: 'Perolehan & lokasi',
                             hint: 'Untuk eksemplar yang dibuat lewat formulir ini. Eksemplar lain boleh beda asal (tombol Tambah eksemplar).',
+                            // Printed titles being edited: each copy has its own, in the copies table.
+                            hidden: (v) => Boolean(v._id) && !isEbook(v),
                         },
                         {
                             name: 'donor',
                             label: 'Nama penyumbang',
                             placeholder: 'Nama orang atau instansi',
-                            hidden: (v) => !String(v.acquisition ?? '').startsWith('Sumbangan'),
+                            hidden: (v) => !String(v.acquisition ?? '').startsWith('Sumbangan') || (Boolean(v._id) && !isEbook(v)),
                         },
                         { name: 'rack_id', label: 'Rak', type: 'select', options: options.racks, hidden: isEbook },
-                        { name: 'copies', label: 'Jumlah eksemplar', type: 'number', required: true, hidden: isEbook },
+                        { name: 'copies', label: 'Jumlah eksemplar', type: 'number', required: true, hidden: (v) => isEbook(v) || Boolean(v._id) },
                         {
                             name: 'inventory_start',
                             label: 'No. inventaris awal',
                             type: 'number',
-                            hidden: isEbook,
+                            hidden: (v) => isEbook(v) || Boolean(v._id),
                             placeholder: String(options.nextInventory),
                             hint: `Untuk eksemplar baru, berurutan. Kosongkan: lanjut dari nomor terakhir (${options.nextInventory})`,
                         },
@@ -452,7 +479,7 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                             name: 'acquired_year',
                             label: 'Tahun pengadaan',
                             type: 'number',
-                            hidden: isEbook,
+                            hidden: (v) => isEbook(v) || Boolean(v._id),
                             placeholder: String(new Date().getFullYear()),
                             hint: 'Kode eksemplar: 2 digit tahun + kode asal + no. inventaris, mis. 26SM22610',
                         },

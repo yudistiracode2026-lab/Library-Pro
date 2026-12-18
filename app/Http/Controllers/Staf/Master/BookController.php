@@ -88,7 +88,8 @@ class BookController extends Controller
             $this->saveRelations($request, $record, $data);
 
             if ($record->isPrinted()) {
-                $record->syncCopyCount((int) $data['copies'], $data['inventory_start'] ?? null, $data['acquired_year'] ?? null);
+                // The edit form manages copies one by one (copies table) and sends no count.
+                isset($data['copies']) && $record->syncCopyCount((int) $data['copies'], $data['inventory_start'] ?? null, $data['acquired_year'] ?? null);
             } else {
                 $record->syncCopyCount(0);
             }
@@ -257,6 +258,74 @@ class BookController extends Controller
         return back()
             ->with('success', count($codes).' eksemplar ditambahkan ke '.$book->title.': '.implode(', ', $codes).'.')
             ->with('newCopies', ['book' => $book->id, 'codes' => $codes]);
+    }
+
+    /** The copies of a title, for the copies table in the edit form. */
+    public function copies(Book $book): JsonResponse
+    {
+        return response()->json($book->copies()->withCount('loans')->orderBy('id')->get()->map(fn (BookCopy $c) => [
+            'id' => $c->id,
+            'code' => $c->code,
+            'inventory' => $c->inventoryNumber(),
+            'year' => $c->acquiredYear(),
+            'acquisition' => $c->acquisition,
+            'donor' => $c->donor,
+            'status' => $c->status,
+            'loans' => $c->loans_count,
+        ]));
+    }
+
+    /**
+     * Corrects one copy: its inventory number, year of acquisition, source
+     * and donor. The code on its label follows the first three, so it only
+     * changes when one of them does (an old code such as "00PP1278" stays
+     * when only the donor is corrected).
+     */
+    public function updateCopy(Request $request, BookCopy $copy): RedirectResponse
+    {
+        $data = $request->validate([
+            'inventory' => ['nullable', 'integer', 'min:1', 'max:99999999'],
+            'year' => ['nullable', 'integer', 'min:1970', 'max:'.(now()->year + 1)],
+            'acquisition' => ['required', Rule::in(MasterOptions::ACQUISITIONS)],
+            'donor' => ['nullable', 'string', 'max:255'],
+        ], [], ['inventory' => 'no. inventaris', 'year' => 'tahun pengadaan', 'acquisition' => 'asal perolehan', 'donor' => 'nama penyumbang']);
+
+        $inventory = $data['inventory'] ?? null;
+        $year = $data['year'] ?? null;
+        $code = $copy->code;
+        $changed = $inventory !== $copy->inventoryNumber() || $year !== $copy->acquiredYear() || $data['acquisition'] !== $copy->acquisition;
+
+        if ($changed && $inventory && $year) {
+            $code = sprintf('%02d', $year % 100).Book::acquisitionCode($data['acquisition']).$inventory;
+            $taken = BookCopy::where('code', $code)->whereKeyNot($copy->id)->exists()
+                || ($inventory !== $copy->inventoryNumber() && Book::inventoryNumbersInUse($copy->id)->contains($inventory));
+            if ($taken) {
+                throw ValidationException::withMessages(['inventory' => "No. inventaris {$inventory} sudah dipakai eksemplar lain."]);
+            }
+        }
+
+        $old = $copy->code;
+        $copy->update([
+            'code' => strcasecmp($code, $old) === 0 ? $old : $code,
+            'acquisition' => $data['acquisition'],
+            'donor' => MasterOptions::isDonation($data['acquisition']) ? ($data['donor'] ?? null) : null,
+        ]);
+
+        return back()->with('success', $copy->code === $old
+            ? "Eksemplar {$old} disimpan."
+            : "Eksemplar disimpan. Kodenya berubah dari {$old} menjadi {$copy->code}: cetak ulang labelnya.");
+    }
+
+    /** Removes a copy that never left the library; one with loans stays for their history. */
+    public function destroyCopy(BookCopy $copy): RedirectResponse
+    {
+        if ($copy->loans()->exists() || $copy->status !== BookCopy::AVAILABLE) {
+            return back()->with('error', "Eksemplar {$copy->code} punya riwayat peminjaman atau sedang tidak di rak, jadi tidak bisa dihapus. Ubah statusnya lewat stock opname.");
+        }
+
+        $copy->delete();
+
+        return back()->with('success', "Eksemplar {$copy->code} dihapus.");
     }
 
     /** DDC numbers to suggest for the title being catalogued (Library of Congress and this catalogue). */
@@ -450,7 +519,7 @@ class BookController extends Controller
             'donor' => ['nullable', 'string', 'max:255'],
             'call_number' => [$printed ? 'required' : 'nullable', 'string', 'max:40'],
             'rack_id' => ['nullable', 'exists:racks,id'],
-            'copies' => [$printed ? 'required' : 'nullable', 'integer', 'min:0', 'max:500'],
+            'copies' => [$printed && $request->isMethod('post') ? 'required' : 'nullable', 'integer', 'min:0', 'max:500'],
             'inventory_start' => ['nullable', 'integer', 'min:1', 'max:99999999'],
             'acquired_year' => ['nullable', 'integer', 'min:2000', 'max:'.(now()->year + 1)],
             // A new edition entered from an existing title ("Salin dari judul ini").

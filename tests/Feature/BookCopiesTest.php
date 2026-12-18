@@ -6,6 +6,8 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Staf\DashboardController;
 use App\Models\Book;
 use App\Models\BookCopy;
+use App\Models\Loan;
+use App\Models\Member;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -75,6 +77,55 @@ class BookCopiesTest extends TestCase
 
         $csv = $this->get(route('staf.buku.export'))->streamedContent();
         $this->assertStringContainsString('"Sumbangan mahasiswa (4); Pembelian (1)";"Taruna D4"', $csv);
+    }
+
+    public function test_each_copy_is_corrected_on_its_own_and_its_code_follows()
+    {
+        $book = $this->entry(['copies' => 2, 'inventory_start' => 23001]);
+        [$first, $second] = $book->copies()->orderBy('id')->get()->all();
+
+        $this->getJson(route('staf.buku.copies.index', $book))->assertOk()
+            ->assertJsonPath('0.code', '26P23001')->assertJsonPath('0.inventory', 23001)->assertJsonPath('0.year', 2026)->assertJsonPath('0.acquisition', 'Pembelian');
+
+        // A donated copy bought in 2025 with another inventory number: the code follows.
+        $this->patch(route('staf.buku.copies.update', $second), ['inventory' => 22988, 'year' => 2025, 'acquisition' => 'Sumbangan mahasiswa', 'donor' => 'Taruna D4'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['25SM22988', 'Sumbangan mahasiswa', 'Taruna D4'], [$second->fresh()->code, $second->fresh()->acquisition, $second->fresh()->donor]);
+
+        // A number already used in the running series, or the very same code, is refused.
+        $this->patch(route('staf.buku.copies.update', $first), ['inventory' => 22988, 'year' => 2026, 'acquisition' => 'Pembelian'])->assertSessionHasErrors('inventory');
+        $this->assertSame('26P23001', $first->fresh()->code);
+    }
+
+    public function test_an_old_code_stays_when_only_the_donor_is_corrected()
+    {
+        $book = $this->entry();
+        $old = $book->copies()->create(['code' => '00PP1278', 'status' => BookCopy::AVAILABLE, 'acquisition' => 'Sumbangan luar']);
+
+        $this->patch(route('staf.buku.copies.update', $old), ['inventory' => 1278, 'year' => 2000, 'acquisition' => 'Sumbangan luar', 'donor' => 'Kementerian ATR/BPN'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['00PP1278', 'Kementerian ATR/BPN'], [$old->fresh()->code, $old->fresh()->donor]);
+    }
+
+    public function test_a_copy_with_loans_is_not_deleted_and_editing_the_title_keeps_its_copies()
+    {
+        $book = $this->entry(['copies' => 3]);
+        [$lent, $spare] = $book->copies()->orderBy('id')->get()->all();
+        $member = Member::create(['member_number' => '20220311', 'name' => 'Annisa', 'type' => 'Mahasiswa', 'study_program' => 'D4 Pertanahan', 'status' => 'Aktif']);
+        Loan::create(['member_id' => $member->id, 'book_copy_id' => $lent->id, 'loaned_at' => now()->subDays(20), 'due_at' => now()->subDays(13), 'returned_at' => now()->subDays(14)]);
+
+        $this->delete(route('staf.buku.copies.destroy', $lent))->assertSessionHas('error');
+        $this->delete(route('staf.buku.copies.destroy', $spare))->assertSessionHas('success');
+        $this->assertModelExists($lent);
+        $this->assertModelMissing($spare);
+
+        // The edit form sends no count: the title's copies stay as they are.
+        $this->put(route('staf.buku.update', $book), [
+            'type' => 'fisik', 'title' => 'Hukum Agraria Indonesia (ubah)', 'authors' => ['Boedi Harsono'], 'publisher' => 'Djambatan', 'language' => 'Indonesia',
+            'ddc_class' => '300', 'collection_type' => 'Buku teks', 'acquisition' => 'Pembelian', 'call_number' => '346.04 HAR h', 'rack_id' => null,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(2, $book->copies()->count());
     }
 
     public function test_the_same_title_is_found_by_title_or_isbn_while_entering()

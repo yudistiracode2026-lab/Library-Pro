@@ -35,6 +35,10 @@ Route::middleware(['auth', 'role:staf'])
         Route::post('buku/{book}/berkas', [BookController::class, 'uploadFile'])->name('buku.file');
         // More copies of a title already catalogued.
         Route::post('buku/{book}/eksemplar', [BookController::class, 'addCopies'])->name('buku.copies');
+        // Each copy: inventory number, year, source and donor.
+        Route::get('buku/{book}/eksemplar', [BookController::class, 'copies'])->name('buku.copies.index');
+        Route::patch('buku/eksemplar/{copy}', [BookController::class, 'updateCopy'])->name('buku.copies.update');
+        Route::delete('buku/eksemplar/{copy}', [BookController::class, 'destroyCopy'])->name('buku.copies.destroy');
         // Titles like the one being entered, so it is not catalogued twice.
         Route::get('buku/judul-sama', [BookController::class, 'sameTitle'])->name('buku.same');
         // Name suggestions for the catalogue form (authors, publishers, ...).

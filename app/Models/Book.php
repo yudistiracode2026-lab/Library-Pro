@@ -316,11 +316,12 @@ class Book extends Model
      *
      * @return Collection<int, int>
      */
-    public static function inventoryNumbersInUse(): Collection
+    public static function inventoryNumbersInUse(?int $exceptCopy = null): Collection
     {
         $years = [now()->format('y'), now()->subYear()->format('y')];
 
         return BookCopy::query()->where(fn ($q) => $q->where('code', 'like', $years[0].'%')->orWhere('code', 'like', $years[1].'%'))
+            ->when($exceptCopy, fn ($q) => $q->whereKeyNot($exceptCopy))
             ->pluck('code')
             ->map(fn (string $code) => preg_match(self::COPY_CODE, $code, $m) ? (int) $m[3] : null)
             ->filter()

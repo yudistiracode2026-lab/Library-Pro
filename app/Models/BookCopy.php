@@ -21,6 +21,23 @@ class BookCopy extends Model
     /** acquisition and donor: each copy's own, as copies of one title can be bought or donated. */
     protected $fillable = ['book_id', 'code', 'status', 'acquisition', 'donor'];
 
+    /** The inventory number in the copy's code ("26SM22610" -> 22610), if it has one. */
+    public function inventoryNumber(): ?int
+    {
+        return preg_match(Book::COPY_CODE, $this->code, $m) ? (int) $m[3] : null;
+    }
+
+    /** The year of acquisition in the copy's code ("98p199986" -> 1998, "26SM22610" -> 2026). */
+    public function acquiredYear(): ?int
+    {
+        if (! preg_match(Book::COPY_CODE, $this->code, $m)) {
+            return null;
+        }
+        $year = intdiv(now()->year, 100) * 100 + (int) $m[1];
+
+        return $year > now()->year ? $year - 100 : $year;
+    }
+
     /**
      * @return BelongsTo<Book, $this>
      */

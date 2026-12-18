@@ -29,6 +29,8 @@ export interface FieldDef {
     step?: string;
     hint?: string;
     hidden?: (values: FormValues) => boolean;
+    /** Instead of an input: a block of its own across the form, such as a table. */
+    render?: (form: { values: FormValues; set: (name: string, value: FormValues[string]) => void }) => React.ReactNode;
     /** A helper shown under the field across the form, e.g. suggestions that fill it in. */
     assist?: (form: { values: FormValues; set: (name: string, value: FormValues[string]) => void }) => React.ReactNode;
 }
@@ -187,6 +189,10 @@ function Field({
 }) {
     const id = `field-${field.name}`;
     const span = field.span === 2 ? 'sm:col-span-2' : '';
+
+    if (field.render) {
+        return <div className="sm:col-span-2">{field.render({ values, set })}</div>;
+    }
 
     if (field.type === 'checkbox') {
         return (
