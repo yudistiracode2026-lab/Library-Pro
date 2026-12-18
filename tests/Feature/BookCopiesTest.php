@@ -62,6 +62,21 @@ class BookCopiesTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('labels.0.code', '26SM23002')->has('labels', 2));
     }
 
+    public function test_the_list_and_export_show_every_source_of_the_copies()
+    {
+        $book = $this->entry();
+        $this->post(route('staf.buku.copies', $book), ['count' => 4, 'acquisition' => 'Sumbangan mahasiswa', 'donor' => 'Taruna D4']);
+
+        $this->get(route('staf.buku'))->assertInertia(fn (Assert $page) => $page
+            ->where('records.data.0.sources', [
+                ['acquisition' => 'Sumbangan mahasiswa', 'count' => 4, 'donors' => ['Taruna D4']],
+                ['acquisition' => 'Pembelian', 'count' => 1, 'donors' => []],
+            ]));
+
+        $csv = $this->get(route('staf.buku.export'))->streamedContent();
+        $this->assertStringContainsString('"Sumbangan mahasiswa (4); Pembelian (1)";"Taruna D4"', $csv);
+    }
+
     public function test_the_same_title_is_found_by_title_or_isbn_while_entering()
     {
         $book = $this->entry();

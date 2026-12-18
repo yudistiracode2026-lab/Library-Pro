@@ -37,6 +37,8 @@ interface BookRow {
     material_type: string | null;
     acquisition: string | null;
     donor: string | null;
+    /** Printed books: where their copies came from, most first. */
+    sources: { acquisition: string | null; count: number; donors: string[] }[];
     call_number: string | null;
     rack_id: string;
     rack: string | null;
@@ -171,16 +173,34 @@ export default function Buku({ records, filters, summary, options }: BukuProps) 
                     {
                         label: 'Asal perolehan',
                         sort: 'perolehan',
-                        render: (b) => (
-                            <>
-                                {b.acquisition ? (
-                                    <Badge tone={b.acquisition === 'Pembelian' ? 'teal' : 'warning'}>{b.acquisition}</Badge>
-                                ) : (
-                                    <span className="text-fg-3">—</span>
-                                )}
-                                {b.donor && <span className="text-fg-3 mt-0.5 truncate text-xs">dari {b.donor}</span>}
-                            </>
-                        ),
+                        render: (b) =>
+                            b.type === 'fisik' && b.sources.length > 0 ? (
+                                // Copies of one title can be bought and donated: each source with its count.
+                                <div className="flex flex-col gap-1">
+                                    {b.sources.map((s) => (
+                                        <div key={s.acquisition ?? '-'} className="flex min-w-0 flex-col">
+                                            <Badge tone={s.acquisition === 'Pembelian' ? 'teal' : 'warning'}>
+                                                {s.acquisition ?? 'Tanpa asal'}
+                                                {b.sources.length > 1 || s.count > 1 ? ` · ${s.count}` : ''}
+                                            </Badge>
+                                            {s.donors.length > 0 && (
+                                                <span className="text-fg-3 mt-0.5 truncate text-xs" title={s.donors.join('; ')}>
+                                                    dari {s.donors.join('; ')}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <>
+                                    {b.acquisition ? (
+                                        <Badge tone={b.acquisition === 'Pembelian' ? 'teal' : 'warning'}>{b.acquisition}</Badge>
+                                    ) : (
+                                        <span className="text-fg-3">—</span>
+                                    )}
+                                    {b.donor && <span className="text-fg-3 mt-0.5 truncate text-xs">dari {b.donor}</span>}
+                                </>
+                            ),
                     },
                     {
                         label: 'Jenis koleksi',

@@ -35,9 +35,10 @@ class BookController extends Controller
     public function index(Request $request): Response
     {
         $books = $this->sorted($this->query($request), $request, $this->sortColumns(), fn ($b) => $b->latest('id'))->paginate(25)->withQueryString();
+        $sources = $this->copySources($books->pluck('id')->all());
 
         return Inertia::render('staf/master/buku', [
-            'records' => $books->through(fn (Book $b) => $this->row($b)),
+            'records' => $books->through(fn (Book $b) => [...$this->row($b), 'sources' => $sources[$b->id] ?? []]),
             'filters' => ['q' => $request->string('q')->toString(), 'jenis' => $request->string('jenis')->toString(), ...$this->sortFilters($request, $this->sortColumns())],
             'summary' => [
                 'printed' => Book::where('type', Book::PRINTED)->count(),
@@ -289,10 +290,16 @@ class BookController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $rows = $this->query($request)->with('subjects')->orderBy('title')->lazy()->map(fn (Book $b) => [
+        $rows = $this->query($request)->with(['subjects', 'copies:id,book_id,acquisition,donor'])->orderBy('title')->lazy()->map(fn (Book $b) => [
             MasterOptions::BOOK_TYPES[$b->type], $b->title, $b->series_title, implode('; ', $b->authorNames()), $b->publisher->name, $b->publish_place,
             $b->year, $b->edition, $b->collation, $b->language, $b->isbn, $b->classification, $b->ddc_class, $b->material_type, $b->collectionCategory(), $b->collection_type,
-            $b->subjects->pluck('name')->implode('; '), $b->acquisition, $b->donor, $b->call_number, $b->rack?->code,
+            $b->subjects->pluck('name')->implode('; '),
+            // Printed books: every source among the copies, "Pembelian (1); Sumbangan mahasiswa (4)".
+            $b->isPrinted() && $b->copies->isNotEmpty()
+                ? $b->copies->countBy('acquisition')->sortDesc()->map(fn ($n, $source) => "{$source} ({$n})")->implode('; ')
+                : $b->acquisition,
+            $b->isPrinted() && $b->copies->isNotEmpty() ? $b->copies->pluck('donor')->filter()->unique()->implode('; ') : $b->donor,
+            $b->call_number, $b->rack?->code,
             $b->isPrinted() ? $b->copies_count : null, $b->isPrinted() ? $b->available_count : null,
             $b->format, $b->license_count, $b->status, $b->featured ? 'Ya' : '',
         ]);
@@ -302,6 +309,27 @@ class BookController extends Controller
             'Klasifikasi', 'Kelas DDC', 'Jenis bahan', 'Jenis koleksi', 'Sub-jenis koleksi', 'Subjek', 'Asal perolehan', 'Donatur', 'No. panggil', 'Rak',
             'Eksemplar', 'Tersedia', 'Format', 'Lisensi', 'Status', 'Unggulan',
         ], $rows);
+    }
+
+    /**
+     * Where the copies of each title came from, most first: one title can
+     * hold bought and donated copies.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, list<array{acquisition: string|null, count: int, donors: list<string>}>>
+     */
+    private function copySources(array $ids): array
+    {
+        return BookCopy::query()->whereIn('book_id', $ids)->get(['book_id', 'acquisition', 'donor'])
+            ->groupBy('book_id')
+            ->map(fn ($copies) => $copies->groupBy('acquisition')
+                ->map(fn ($group, $source) => [
+                    'acquisition' => $source === '' ? null : $source,
+                    'count' => $group->count(),
+                    'donors' => $group->pluck('donor')->filter()->unique()->values()->all(),
+                ])
+                ->sortByDesc('count')->values()->all())
+            ->all();
     }
 
     /**
